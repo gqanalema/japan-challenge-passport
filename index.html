@@ -1,0 +1,1015 @@
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="theme-color" content="#FAFAF7" media="(prefers-color-scheme: light)" />
+<meta name="theme-color" content="#121212" media="(prefers-color-scheme: dark)" />
+<meta name="description" content="Explore Japan beyond the tourist trail. Complete challenges, collect memory stamps, experience the culture." />
+<title>Japan Challenge Passport</title>
+
+<!--
+  Japan Challenge Passport — single-file travel game / journal / passport.
+  Vanilla HTML/CSS/JS. Zero external requests (system font stack only) so it is
+  GitHub-Pages deployable and works offline after first load via normal browser
+  cache. NOTE: no service worker — a SW cannot be inlined into one HTML file,
+  and the packet forbids adding one; the zero-request design covers offline use.
+  All state lives in a single localStorage key (jcp-state-v1) and is restored on
+  load / saved on every change. Derived values (points, rank, counts, streak,
+  achievements) are recomputed as pure functions of state on every change so
+  they can never drift.
+-->
+
+<style>
+  /* ============================ TOKENS ============================ */
+  :root {
+    --bg: #FAFAF7;
+    --card: #FFFFFF;
+    --card-2: #FBFAF6;
+    --ink: #1A1A1A;
+    --ink-soft: #55524B;
+    --ink-faint: #8B877E;
+    --line: #ECE8DF;
+    --line-strong: #DED8CB;
+    --shu: #C73E3A;        /* vermilion — shu-iro */
+    --shu-deep: #A32C29;
+    --gold: #B08D57;
+    --forest: #2F5D46;
+    --stamp: #C73E3A;
+    --shadow-sm: 0 1px 2px rgba(26,26,26,.04), 0 2px 6px rgba(26,26,26,.05);
+    --shadow-md: 0 2px 6px rgba(26,26,26,.05), 0 10px 30px rgba(26,26,26,.07);
+    --shadow-lg: 0 6px 16px rgba(26,26,26,.08), 0 24px 60px rgba(26,26,26,.12);
+    --radius: 20px;
+    --radius-sm: 12px;
+    --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, "Hiragino Kaku Gothic ProN", "Noto Sans JP", sans-serif;
+    --spring: cubic-bezier(.34,1.56,.64,1);
+    --ease: cubic-bezier(.4,0,.2,1);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #121212;
+      --card: #1C1C1E;
+      --card-2: #202022;
+      --ink: #F2F0EA;
+      --ink-soft: #B6B2A9;
+      --ink-faint: #85817A;
+      --line: #2C2C2E;
+      --line-strong: #3A3A3C;
+      --shu: #E45B54;
+      --shu-deep: #C73E3A;
+      --gold: #C9A66E;
+      --forest: #4E8368;
+      --stamp: #E45B54;
+      --shadow-sm: 0 1px 2px rgba(0,0,0,.3), 0 2px 6px rgba(0,0,0,.35);
+      --shadow-md: 0 2px 6px rgba(0,0,0,.35), 0 12px 32px rgba(0,0,0,.5);
+      --shadow-lg: 0 8px 24px rgba(0,0,0,.5), 0 30px 70px rgba(0,0,0,.6);
+    }
+  }
+
+  /* ============================ RESET ============================ */
+  *, *::before, *::after { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0;
+    font-family: var(--font);
+    background: var(--bg);
+    color: var(--ink);
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+    overflow-x: hidden;
+  }
+  button { font-family: inherit; cursor: pointer; }
+  :focus-visible { outline: 3px solid var(--shu); outline-offset: 3px; border-radius: 6px; }
+
+  /* ============================ LAYOUT ============================ */
+  .wrap { max-width: 1120px; margin: 0 auto; padding: 0 20px 140px; }
+
+  /* ============================ HEADER ============================ */
+  .topbar {
+    position: sticky; top: 0; z-index: 40;
+    backdrop-filter: saturate(180%) blur(18px);
+    -webkit-backdrop-filter: saturate(180%) blur(18px);
+    background: color-mix(in srgb, var(--bg) 82%, transparent);
+    border-bottom: 1px solid var(--line);
+  }
+  .topbar-inner {
+    max-width: 1120px; margin: 0 auto; padding: 12px 20px;
+    display: flex; align-items: center; gap: 12px;
+  }
+  .topbar .flag { font-size: 22px; line-height: 1; }
+  .topbar .brand { font-weight: 700; letter-spacing: -.01em; font-size: 15px; }
+  .topbar .mini-progress {
+    margin-left: auto; display: flex; align-items: center; gap: 10px;
+    font-size: 13px; color: var(--ink-soft); font-variant-numeric: tabular-nums;
+  }
+  .topbar .mini-track { width: 90px; height: 6px; border-radius: 999px; background: var(--line-strong); overflow: hidden; }
+  .topbar .mini-fill { height: 100%; width: 0%; background: linear-gradient(90deg, var(--shu), var(--shu-deep)); transition: width .6s var(--ease); }
+
+  .hero { padding: 44px 0 8px; text-align: center; }
+  .hero .bigflag {
+    font-size: 46px; line-height: 1;
+    filter: drop-shadow(0 6px 14px rgba(199,62,58,.22));
+    animation: floaty 5s ease-in-out infinite;
+  }
+  @keyframes floaty { 0%,100%{transform:translateY(0)} 50%{transform:translateY(-6px)} }
+  .hero h1 {
+    margin: 14px 0 6px; font-size: clamp(30px, 6vw, 52px);
+    font-weight: 800; letter-spacing: -.03em; line-height: 1.02;
+  }
+  .hero h1 .accent { color: var(--shu); }
+  .hero .sub { max-width: 460px; margin: 0 auto; color: var(--ink-soft); font-size: 15px; }
+  .hero .sub .em { color: var(--ink); font-weight: 600; }
+
+  /* Hinomaru progress disc + headline stats */
+  .passport-card {
+    margin: 26px auto 0; max-width: 720px;
+    background: var(--card); border: 1px solid var(--line);
+    border-radius: var(--radius); box-shadow: var(--shadow-md);
+    padding: 26px; display: flex; gap: 26px; align-items: center;
+    flex-wrap: wrap; justify-content: center;
+  }
+  .hinomaru { position: relative; width: 132px; height: 132px; flex: 0 0 auto; }
+  .hinomaru svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+  .hinomaru .track { fill: none; stroke: var(--line-strong); stroke-width: 10; }
+  .hinomaru .val { fill: none; stroke: var(--shu); stroke-width: 10; stroke-linecap: round; transition: stroke-dashoffset .9s var(--spring); }
+  .hinomaru .disc-label {
+    position: absolute; inset: 0; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; text-align: center;
+  }
+  .hinomaru .pct { font-size: 30px; font-weight: 800; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+  .hinomaru .pct-cap { font-size: 10px; letter-spacing: .16em; text-transform: uppercase; color: var(--ink-faint); margin-top: 2px; }
+
+  .passport-side { flex: 1 1 260px; min-width: 240px; }
+  .passport-side .count-line { font-size: 14px; color: var(--ink-soft); }
+  .passport-side .count-line b { color: var(--ink); font-weight: 700; }
+  .bar { margin: 10px 0 4px; height: 12px; border-radius: 999px; background: var(--line-strong); overflow: hidden; position: relative; }
+  .bar-fill {
+    height: 100%; width: 0%; border-radius: 999px;
+    background: linear-gradient(90deg, var(--gold), var(--shu) 55%, var(--shu-deep));
+    transition: width .9s var(--spring);
+  }
+  .rank-row { display: flex; align-items: center; gap: 10px; margin-top: 14px; }
+  .rank-badge {
+    display: inline-flex; align-items: center; gap: 8px;
+    padding: 7px 14px; border-radius: 999px; font-weight: 700; font-size: 14px;
+    background: color-mix(in srgb, var(--forest) 12%, transparent);
+    color: var(--forest); border: 1px solid color-mix(in srgb, var(--forest) 30%, transparent);
+  }
+  .rank-badge.pop { animation: badgePop .6s var(--spring); }
+  @keyframes badgePop { 0%{transform:scale(.4);opacity:0} 60%{transform:scale(1.15)} 100%{transform:scale(1);opacity:1} }
+  .rank-badge .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--shu); }
+
+  /* Stat row */
+  .stats {
+    display: grid; grid-template-columns: repeat(6, 1fr); gap: 10px;
+    max-width: 720px; margin: 16px auto 0;
+  }
+  .stat {
+    background: var(--card); border: 1px solid var(--line); border-radius: var(--radius-sm);
+    padding: 12px 8px; text-align: center; box-shadow: var(--shadow-sm);
+  }
+  .stat .n { font-size: 20px; font-weight: 800; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+  .stat .k { font-size: 10px; text-transform: uppercase; letter-spacing: .09em; color: var(--ink-faint); margin-top: 3px; }
+  @media (max-width: 620px) { .stats { grid-template-columns: repeat(3, 1fr); } }
+
+  /* ============================ QUOTE ============================ */
+  .quote {
+    max-width: 720px; margin: 22px auto 0; text-align: center;
+    color: var(--ink-soft); font-size: 15px; font-style: italic;
+    padding: 14px 20px; position: relative;
+  }
+  .quote::before {
+    content: "「"; color: var(--gold); font-style: normal; font-size: 22px;
+    margin-right: 4px; opacity: .8;
+  }
+  .quote::after { content: "」"; color: var(--gold); font-style: normal; font-size: 22px; margin-left: 4px; opacity: .8; }
+
+  /* ============================ ACHIEVEMENTS ============================ */
+  .section-head { max-width: 1120px; margin: 40px auto 14px; display: flex; align-items: baseline; gap: 12px; }
+  .section-head h2 { font-size: 20px; font-weight: 800; letter-spacing: -.02em; margin: 0; }
+  .section-head .meta { font-size: 13px; color: var(--ink-faint); }
+  .ach-strip {
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px;
+  }
+  .ach {
+    background: var(--card); border: 1px solid var(--line); border-radius: var(--radius-sm);
+    padding: 12px; display: flex; gap: 10px; align-items: center; box-shadow: var(--shadow-sm);
+    opacity: .48; filter: grayscale(.8); transition: opacity .4s var(--ease), filter .4s var(--ease), transform .5s var(--spring), box-shadow .4s;
+  }
+  .ach.on { opacity: 1; filter: none; }
+  .ach.just { transform: scale(1.04); box-shadow: 0 0 0 2px var(--gold), var(--shadow-md); }
+  .ach .ic {
+    width: 38px; height: 38px; flex: 0 0 auto; border-radius: 10px; font-size: 19px;
+    display: grid; place-items: center;
+    background: color-mix(in srgb, var(--gold) 16%, transparent);
+  }
+  .ach.on .ic { background: color-mix(in srgb, var(--gold) 26%, transparent); }
+  .ach .t { font-size: 13px; font-weight: 700; line-height: 1.2; }
+  .ach .d { font-size: 11px; color: var(--ink-faint); margin-top: 2px; }
+
+  /* ============================ FILTERS ============================ */
+  .filters {
+    position: sticky; top: 53px; z-index: 30; margin: 0 -20px; padding: 12px 20px;
+    display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none;
+    background: color-mix(in srgb, var(--bg) 88%, transparent);
+    backdrop-filter: saturate(180%) blur(14px); -webkit-backdrop-filter: saturate(180%) blur(14px);
+    -webkit-overflow-scrolling: touch;
+  }
+  .filters::-webkit-scrollbar { display: none; }
+  .chip {
+    flex: 0 0 auto; border: 1px solid var(--line-strong); background: var(--card);
+    color: var(--ink-soft); padding: 9px 15px; border-radius: 999px;
+    font-size: 13px; font-weight: 600; white-space: nowrap; min-height: 40px;
+    display: inline-flex; align-items: center; gap: 6px;
+    transition: transform .2s var(--spring), background .2s, color .2s, border-color .2s;
+  }
+  .chip:hover { transform: translateY(-1px); }
+  .chip[aria-pressed="true"] { background: var(--shu); color: #fff; border-color: var(--shu); }
+  .chip .c { font-size: 12px; opacity: .8; }
+  .chip[aria-pressed="true"] .c { opacity: .95; }
+
+  /* ============================ CHALLENGE GRID ============================ */
+  .grid {
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 16px;
+    margin-top: 18px;
+  }
+  .card {
+    position: relative; background: var(--card); border: 1px solid var(--line);
+    border-radius: var(--radius); padding: 20px 18px 18px; box-shadow: var(--shadow-sm);
+    text-align: left; width: 100%; color: inherit; overflow: hidden;
+    transition: transform .35s var(--spring), box-shadow .35s var(--ease), border-color .3s;
+    min-height: 148px; display: flex; flex-direction: column;
+  }
+  .card:hover { transform: translateY(-3px); box-shadow: var(--shadow-md); }
+  .card.done { border-color: color-mix(in srgb, var(--shu) 35%, var(--line)); background: var(--card-2); }
+  .card.highlight { animation: pulseGlow 1.6s var(--ease); border-color: var(--shu); }
+  @keyframes pulseGlow {
+    0%,100% { box-shadow: var(--shadow-sm); }
+    30% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--shu) 30%, transparent), var(--shadow-lg); }
+  }
+  .card-top { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+  .cat-pill {
+    display: inline-flex; align-items: center; gap: 5px; font-size: 11px; font-weight: 700;
+    color: var(--ink-soft); letter-spacing: .01em;
+  }
+  .cat-pill .em { font-size: 14px; }
+  .diff {
+    margin-left: auto; font-size: 10px; font-weight: 800; letter-spacing: .06em;
+    text-transform: uppercase; padding: 3px 8px; border-radius: 999px;
+  }
+  .diff.Easy { color: var(--forest); background: color-mix(in srgb, var(--forest) 13%, transparent); }
+  .diff.Medium { color: var(--gold); background: color-mix(in srgb, var(--gold) 15%, transparent); }
+  .diff.Hard { color: var(--shu); background: color-mix(in srgb, var(--shu) 12%, transparent); }
+  .card h3 { margin: 0 0 6px; font-size: 16px; font-weight: 700; letter-spacing: -.01em; line-height: 1.25; padding-right: 8px; }
+  .card p { margin: 0; font-size: 13px; color: var(--ink-soft); line-height: 1.45; }
+  .card-foot { margin-top: auto; padding-top: 14px; display: flex; align-items: center; gap: 8px; }
+  .pts { font-size: 13px; font-weight: 800; color: var(--ink); font-variant-numeric: tabular-nums; }
+  .pts .u { font-size: 11px; font-weight: 600; color: var(--ink-faint); }
+  .tap-hint { margin-left: auto; font-size: 12px; color: var(--ink-faint); font-weight: 600; }
+  .card.done .tap-hint { color: var(--shu); }
+
+  /* Passport entry stamp — the signature move */
+  .stamp {
+    position: absolute; top: 12px; right: 10px; width: 96px; height: 96px;
+    display: grid; place-items: center; color: var(--stamp);
+    transform: rotate(-14deg) scale(0); opacity: 0; pointer-events: none;
+  }
+  .card.done .stamp { animation: thunk .5s var(--spring) forwards; }
+  .card.done.instant .stamp { animation: none; transform: rotate(-14deg) scale(1); opacity: .92; }
+  @keyframes thunk {
+    0% { transform: rotate(-14deg) scale(1.9); opacity: 0; }
+    55% { transform: rotate(-14deg) scale(.86); opacity: .95; }
+    100% { transform: rotate(-14deg) scale(1); opacity: .92; }
+  }
+  .stamp .ring {
+    position: absolute; inset: 0; border: 2.5px solid currentColor; border-radius: 50%;
+    box-shadow: inset 0 0 0 4px color-mix(in srgb, var(--stamp) 22%, transparent);
+    opacity: .9;
+  }
+  .stamp .inner { text-align: center; line-height: 1; }
+  .stamp .s-ic { font-size: 22px; filter: grayscale(1) contrast(1.1); }
+  .stamp .s-txt { font-size: 8px; font-weight: 800; letter-spacing: .12em; margin-top: 3px; text-transform: uppercase; }
+  .stamp .s-date { font-size: 8px; font-weight: 700; margin-top: 2px; font-variant-numeric: tabular-nums; }
+
+  /* Hidden / mystery card */
+  .card.locked { border-style: dashed; border-color: var(--line-strong); background: var(--card-2); }
+  .card.locked h3, .card.locked p { filter: blur(5px); user-select: none; opacity: .7; }
+  .card.locked .cat-pill .label { filter: blur(4px); }
+  .lock-badge {
+    position: absolute; top: 14px; right: 14px; width: 34px; height: 34px; border-radius: 50%;
+    display: grid; place-items: center; font-size: 15px;
+    background: color-mix(in srgb, var(--gold) 18%, transparent); color: var(--gold);
+    border: 1px solid color-mix(in srgb, var(--gold) 30%, transparent);
+  }
+  .card.reveal-anim { animation: revealPop .8s var(--spring); }
+  @keyframes revealPop {
+    0% { transform: scale(.9) rotate(-2deg); box-shadow: 0 0 0 6px color-mix(in srgb, var(--gold) 40%, transparent); }
+    50% { transform: scale(1.05); box-shadow: 0 0 0 3px var(--gold), var(--shadow-lg); }
+    100% { transform: scale(1); box-shadow: var(--shadow-sm); }
+  }
+
+  .empty { grid-column: 1 / -1; text-align: center; color: var(--ink-faint); padding: 48px 0; font-size: 14px; }
+
+  /* ============================ FLOATING CONTROLS ============================ */
+  .dock {
+    position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%);
+    z-index: 50; display: flex; gap: 10px; align-items: center;
+  }
+  .dice {
+    display: inline-flex; align-items: center; gap: 9px;
+    padding: 14px 22px; border-radius: 999px; min-height: 52px;
+    font-size: 15px; font-weight: 700; color: #fff; border: none;
+    background: linear-gradient(135deg, var(--shu), var(--shu-deep));
+    box-shadow: 0 8px 24px rgba(199,62,58,.4), 0 2px 6px rgba(0,0,0,.18);
+    transition: transform .25s var(--spring), box-shadow .25s;
+  }
+  .dice:hover { transform: translateY(-2px); box-shadow: 0 12px 30px rgba(199,62,58,.5); }
+  .dice:active { transform: translateY(0) scale(.97); }
+  .dice .die { font-size: 20px; display: inline-block; }
+  .dice.roll .die { animation: spin .6s var(--ease); }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .mute {
+    width: 52px; height: 52px; border-radius: 50%; border: 1px solid var(--line-strong);
+    background: color-mix(in srgb, var(--card) 78%, transparent);
+    backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+    font-size: 18px; display: grid; place-items: center; box-shadow: var(--shadow-md);
+    transition: transform .2s var(--spring);
+  }
+  .mute:hover { transform: translateY(-2px); }
+
+  /* ============================ CONFETTI + OVERLAY ============================ */
+  #confetti { position: fixed; inset: 0; z-index: 60; pointer-events: none; }
+  .toast-wrap { position: fixed; top: 70px; left: 0; right: 0; z-index: 70; display: flex; flex-direction: column; align-items: center; gap: 8px; pointer-events: none; }
+  .toast {
+    display: flex; align-items: center; gap: 10px; padding: 12px 18px; border-radius: 14px;
+    background: var(--card); border: 1px solid var(--line-strong); box-shadow: var(--shadow-lg);
+    font-size: 14px; font-weight: 600; max-width: 90vw;
+    animation: toastIn .5s var(--spring), toastOut .5s var(--ease) 3s forwards;
+  }
+  .toast .ti { font-size: 22px; }
+  .toast .tt { font-weight: 800; }
+  .toast .td { font-size: 12px; color: var(--ink-faint); font-weight: 600; }
+  @keyframes toastIn { from { transform: translateY(-16px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+  @keyframes toastOut { to { transform: translateY(-16px); opacity: 0; } }
+
+  .finale {
+    position: fixed; inset: 0; z-index: 80; display: none; place-items: center; padding: 24px;
+    background: color-mix(in srgb, var(--bg) 82%, transparent);
+    backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); text-align: center;
+  }
+  .finale.show { display: grid; animation: fadeIn .5s var(--ease); }
+  @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+  .finale-card {
+    background: var(--card); border: 1px solid var(--line); border-radius: 26px;
+    box-shadow: var(--shadow-lg); padding: 40px 30px; max-width: 440px;
+    animation: badgePop .7s var(--spring);
+  }
+  .finale-card .big { font-size: 52px; }
+  .finale-card h2 { font-size: 26px; font-weight: 800; letter-spacing: -.02em; margin: 14px 0 8px; }
+  .finale-card p { color: var(--ink-soft); margin: 0 0 22px; font-size: 15px; }
+  .finale-card button {
+    padding: 12px 24px; border-radius: 999px; border: none; font-weight: 700; font-size: 15px;
+    background: var(--shu); color: #fff; box-shadow: var(--shadow-md);
+  }
+
+  footer { text-align: center; color: var(--ink-faint); font-size: 12px; margin-top: 54px; }
+  footer .sep { color: var(--gold); margin: 0 6px; }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration: .001ms !important; animation-iteration-count: 1 !important; transition-duration: .001ms !important; }
+  }
+</style>
+
+<!-- ============================ STICKY TOPBAR ============================ -->
+<header class="topbar">
+  <div class="topbar-inner">
+    <span class="flag" aria-hidden="true">🇯🇵</span>
+    <span class="brand">Japan Challenge Passport</span>
+    <div class="mini-progress" aria-hidden="true">
+      <span id="miniPct">0%</span>
+      <span class="mini-track"><span class="mini-fill" id="miniFill"></span></span>
+    </div>
+  </div>
+</header>
+
+<div class="wrap">
+  <!-- ============================ HERO ============================ -->
+  <section class="hero">
+    <div class="bigflag" aria-hidden="true">🇯🇵</div>
+    <h1>Japan Challenge <span class="accent">Passport</span></h1>
+    <p class="sub">
+      <span class="em">Explore Japan beyond the tourist trail.</span><br />
+      Complete challenges. Collect memories. Experience the culture.
+    </p>
+
+    <div class="passport-card">
+      <div class="hinomaru" role="img" aria-label="Overall completion">
+        <svg viewBox="0 0 120 120" aria-hidden="true">
+          <circle class="track" cx="60" cy="60" r="52"></circle>
+          <circle class="val" id="ring" cx="60" cy="60" r="52"></circle>
+        </svg>
+        <div class="disc-label">
+          <span class="pct" id="discPct">0%</span>
+          <span class="pct-cap">Explored</span>
+        </div>
+      </div>
+      <div class="passport-side">
+        <div class="count-line">Completed Challenges <b><span id="doneCount">0</span> / <span id="totalCount">0</span></b></div>
+        <div class="bar"><div class="bar-fill" id="barFill"></div></div>
+        <div class="rank-row">
+          <span class="rank-badge" id="rankBadge"><span class="dot"></span><span id="rankName">Tourist</span></span>
+          <span style="font-size:13px;color:var(--ink-faint);" id="nextRank"></span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Stat row -->
+    <div class="stats">
+      <div class="stat"><div class="n" id="sPct">0%</div><div class="k">Progress</div></div>
+      <div class="stat"><div class="n" id="sRank">—</div><div class="k">Rank</div></div>
+      <div class="stat"><div class="n" id="sPoints">0</div><div class="k">Points</div></div>
+      <div class="stat"><div class="n" id="sDone">0</div><div class="k">Complete</div></div>
+      <div class="stat"><div class="n" id="sLeft">0</div><div class="k">Remaining</div></div>
+      <div class="stat"><div class="n" id="sStreak">0</div><div class="k">Day Streak</div></div>
+    </div>
+
+    <p class="quote" id="quote"></p>
+  </section>
+
+  <!-- ============================ ACHIEVEMENTS ============================ -->
+  <div class="section-head">
+    <h2>Achievements</h2>
+    <span class="meta"><span id="achDone">0</span> of <span id="achTotal">0</span> unlocked</span>
+  </div>
+  <div class="ach-strip" id="achStrip"></div>
+
+  <!-- ============================ CHALLENGES ============================ -->
+  <div class="section-head">
+    <h2>Challenges</h2>
+    <span class="meta" id="filterMeta"></span>
+  </div>
+  <nav class="filters" id="filters" aria-label="Filter challenges by category"></nav>
+  <main class="grid" id="grid" aria-live="polite"></main>
+
+  <footer>
+    Made for a first family trip to Japan
+    <span class="sep">·</span> tap a card to stamp your passport
+    <span class="sep">·</span> progress saves automatically
+  </footer>
+</div>
+
+<!-- ============================ FLOATING DOCK ============================ -->
+<div class="dock">
+  <button class="dice" id="dice" aria-label="Give me a random challenge">
+    <span class="die" aria-hidden="true">🎲</span> Give Me A Challenge
+  </button>
+  <button class="mute" id="mute" aria-label="Sound is off" aria-pressed="false">🔇</button>
+</div>
+
+<canvas id="confetti" aria-hidden="true"></canvas>
+<div class="toast-wrap" id="toasts" aria-live="polite"></div>
+
+<div class="finale" id="finale" role="dialog" aria-modal="true" aria-labelledby="finaleTitle">
+  <div class="finale-card">
+    <div class="big" aria-hidden="true">🎉</div>
+    <h2 id="finaleTitle">Congratulations!</h2>
+    <p>You completed the Japan Challenge Passport. Every stamp is a memory — おめでとうございます!</p>
+    <button id="finaleClose">Close</button>
+  </div>
+</div>
+
+<script>
+/* ============================================================
+   DATA — the single source of truth. All totals/counts derive
+   from this array; nothing is hard-coded downstream.
+   ============================================================ */
+const CATS = {
+  Culture:     { icon: "⛩", label: "Culture" },
+  Food:        { icon: "🍜", label: "Food" },
+  Adventure:   { icon: "🚆", label: "Adventure" },
+  Language:    { icon: "🗣", label: "Language" },
+  Social:      { icon: "🤝", label: "Social" },
+  Photography: { icon: "📷", label: "Photography" },
+  Hidden:      { icon: "🎌", label: "Hidden" },
+};
+
+const CHALLENGES = [
+  // Culture
+  { id: "cul-shrine",   cat: "Culture", title: "Visit a shrine, properly", desc: "Learn the etiquette — wash your hands, ring the bell, bow correctly.", diff: "Easy", pts: 5 },
+  { id: "cul-omikuji",  cat: "Culture", title: "Draw an Omikuji", desc: "Pull a paper fortune and translate what it tells you.", diff: "Easy", pts: 5 },
+  { id: "cul-ema",      cat: "Culture", title: "Write an Ema", desc: "Hang a wooden plaque with a wish at a shrine.", diff: "Easy", pts: 10 },
+  { id: "cul-garden",   cat: "Culture", title: "Sit in a Japanese garden", desc: "Ten minutes of stillness. No phone. Just the garden.", diff: "Medium", pts: 10 },
+  { id: "cul-old",      cat: "Culture", title: "Stand before something ancient", desc: "Visit something over 300 years old and let it sink in.", diff: "Easy", pts: 5 },
+
+  // Food
+  { id: "food-jp",      cat: "Food", title: "Order entirely in Japanese", desc: "The whole meal — greeting, order, thanks — no English.", diff: "Medium", pts: 15 },
+  { id: "food-nomenu",  cat: "Food", title: "Eat where there's no English menu", desc: "Point, guess, trust the chef. Adventure on a plate.", diff: "Medium", pts: 15 },
+  { id: "food-queue",   cat: "Food", title: "Follow the local queue", desc: "Pick a restaurant purely because locals are lining up.", diff: "Medium", pts: 20 },
+  { id: "food-five",    cat: "Food", title: "Try five brand-new foods", desc: "Five things you've genuinely never eaten before.", diff: "Medium", pts: 15 },
+  { id: "food-konbini", cat: "Food", title: "Konbini breakfast under ¥800", desc: "Build a convenience-store breakfast for the whole family.", diff: "Easy", pts: 10 },
+  { id: "food-ramen",   cat: "Food", title: "Eat ramen standing up", desc: "Slurp at a stand-and-eat counter like a commuter.", diff: "Medium", pts: 15 },
+  { id: "food-snack",   cat: "Food", title: "Buy a mystery snack", desc: "Grab a random snack you've never seen and just try it.", diff: "Easy", pts: 5 },
+
+  // Adventure
+  { id: "adv-lost",     cat: "Adventure", title: "Get intentionally lost", desc: "Put the map away and wander for a full hour.", diff: "Hard", pts: 20 },
+  { id: "adv-neigh",    cat: "Adventure", title: "Explore off the itinerary", desc: "Discover a neighbourhood you had no plan to visit.", diff: "Medium", pts: 15 },
+  { id: "adv-steps",    cat: "Adventure", title: "Walk 25,000 steps", desc: "One big day on foot. See how far the city carries you.", diff: "Hard", pts: 15 },
+  { id: "adv-transport",cat: "Adventure", title: "Ride all four", desc: "A shinkansen, a subway, a local train and a bus — all in one trip.", diff: "Medium", pts: 15 },
+  { id: "adv-early",    cat: "Adventure", title: "Beat the crowds", desc: "Wake early and have a famous place almost to yourselves.", diff: "Easy", pts: 10 },
+
+  // Language
+  { id: "lang-coffee",  cat: "Language", title: "Order coffee in Japanese", desc: "Just the coffee — but all of it, in Japanese.", diff: "Easy", pts: 10 },
+  { id: "lang-dir",     cat: "Language", title: "Ask directions in Japanese", desc: "Stop someone and ask the way — then follow it.", diff: "Medium", pts: 15 },
+  { id: "lang-words",   cat: "Language", title: "Learn five new words", desc: "Five fresh Japanese words, actually used out loud today.", diff: "Easy", pts: 10 },
+  { id: "lang-sign",    cat: "Language", title: "Read a sign first", desc: "Sound out a Japanese sign before you translate it.", diff: "Medium", pts: 10 },
+
+  // Social
+  { id: "soc-kanpai",   cat: "Social", title: "Kanpai with locals", desc: "Raise a glass and toast with people you just met.", diff: "Hard", pts: 20 },
+  { id: "soc-rec",      cat: "Social", title: "Ask a local's favourite", desc: "Ask someone for the restaurant they truly love — then go.", diff: "Medium", pts: 20 },
+  { id: "soc-convo",    cat: "Social", title: "Have a five-minute chat", desc: "A real five-minute conversation with a Japanese person.", diff: "Hard", pts: 25 },
+  { id: "soc-compl",    cat: "Social", title: "Compliment someone in Japanese", desc: "Make a stranger smile with words you learned here.", diff: "Easy", pts: 10 },
+
+  // Photography
+  { id: "photo-recreate", cat: "Photography", title: "Recreate a famous photo", desc: "Find the spot and match an iconic Japan travel shot.", diff: "Medium", pts: 15 },
+  { id: "photo-story",    cat: "Photography", title: "Take a photo that tells a story", desc: "One frame that says more than the postcard version.", diff: "Easy", pts: 10 },
+
+  // Hidden (revealed by chance as you play)
+  { id: "hid-karaoke",  cat: "Hidden", title: "Sing karaoke", desc: "Book a room and actually sing — badly is fine.", diff: "Hard", pts: 30, hidden: true },
+  { id: "hid-lasttrain",cat: "Hidden", title: "Ride the last train", desc: "Catch the very last train of the night home.", diff: "Hard", pts: 30, hidden: true },
+  { id: "hid-vending",  cat: "Hidden", title: "Find a bizarre vending machine", desc: "Track down a machine selling something wonderfully strange.", diff: "Hard", pts: 30, hidden: true },
+  { id: "hid-festival", cat: "Hidden", title: "Attend a local festival", desc: "Stumble into a matsuri and stay for the whole thing.", diff: "Hard", pts: 30, hidden: true },
+  { id: "hid-morning",  cat: "Hidden", title: "A Japanese-only morning", desc: "Use only Japanese from waking until noon.", diff: "Hard", pts: 30, hidden: true },
+];
+
+const HIDDEN_IDS = CHALLENGES.filter(c => c.hidden).map(c => c.id);
+const TOTAL = CHALLENGES.length;
+const MAX_POINTS = CHALLENGES.reduce((s, c) => s + c.pts, 0);
+
+/* Ranks: [minPoints, name]. Highest satisfied threshold wins. */
+const RANKS = [
+  [0, "Tourist"], [40, "Explorer"], [80, "Traveler"],
+  [130, "Adventurer"], [180, "Japan Expert"], [220, "Legend"],
+];
+function rankFor(pts) {
+  let r = RANKS[0][1];
+  for (const [min, name] of RANKS) if (pts >= min) r = name;
+  return r;
+}
+function nextRankInfo(pts) {
+  for (const [min, name] of RANKS) if (pts < min) return { name, need: min - pts };
+  return null;
+}
+
+/* Achievements: pure predicates over the completed set. */
+const ACHIEVEMENTS = [
+  { id: "first",   ic: "🎌", title: "First Challenge", desc: "Complete your first challenge", test: d => d.size >= 1 },
+  { id: "foodie",  ic: "🍜", title: "Foodie", desc: "Complete every Food challenge", test: d => catDone("Food", d) },
+  { id: "explorer",ic: "🚆", title: "Explorer", desc: "Complete every Adventure challenge", test: d => catDone("Adventure", d) },
+  { id: "culture", ic: "⛩", title: "Culture Lover", desc: "Complete every Culture challenge", test: d => catDone("Culture", d) },
+  { id: "train",   ic: "🚅", title: "Train Master", desc: "Ride a shinkansen, subway, train and bus", test: d => d.has("adv-transport") },
+  { id: "social",  ic: "🤝", title: "Social Butterfly", desc: "Complete every Social challenge", test: d => catDone("Social", d) },
+  { id: "legend",  ic: "👑", title: "Legend", desc: "Reach 220 points", test: d => pointsOf(d) >= 220 },
+  { id: "complete",ic: "🏆", title: "Completionist", desc: "Complete every challenge", test: d => d.size >= TOTAL },
+];
+function catDone(cat, done) {
+  const inCat = CHALLENGES.filter(c => c.cat === cat);
+  return inCat.length > 0 && inCat.every(c => done.has(c.id));
+}
+function pointsOf(done) {
+  let p = 0;
+  for (const c of CHALLENGES) if (done.has(c.id)) p += c.pts;
+  return p;
+}
+
+const QUOTES = [
+  "The best journeys answer questions you didn't know to ask.",
+  "Adventure begins where comfort ends.",
+  "A traveller sees what they came to see. An explorer sees what is there.",
+  "Wherever you go becomes a part of you somehow.",
+  "You don't take a trip — the trip takes you.",
+  "The map is not the territory. Go find the territory.",
+  "Collect moments, not things.",
+  "The world is a book, and those who do not travel read only one page.",
+];
+
+/* ============================================================
+   STATE — one localStorage key. Recomputed derived values are
+   never stored; only raw state is.
+   ============================================================ */
+const KEY = "jcp-state-v1";
+function freshState() { return { completed: [], revealed: [], dates: {}, sound: false }; }
+function loadState() {
+  try {
+    const s = JSON.parse(localStorage.getItem(KEY));
+    if (!s || typeof s !== "object") return freshState();
+    return {
+      completed: Array.isArray(s.completed) ? s.completed : [],
+      revealed:  Array.isArray(s.revealed) ? s.revealed : [],
+      dates:     (s.dates && typeof s.dates === "object") ? s.dates : {},
+      sound:     !!s.sound,
+    };
+  } catch { return freshState(); }
+}
+function saveState() { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch {} }
+
+let state = loadState();
+let done = new Set(state.completed);          // completed challenge ids
+let revealed = new Set(state.revealed);       // revealed hidden ids
+let activeFilter = "All";
+
+/* Celebration bookkeeping — previous snapshot to detect transitions. */
+let prevRank = rankFor(pointsOf(done));
+let prevAch = new Set(ACHIEVEMENTS.filter(a => a.test(done)).map(a => a.id));
+const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+/* ============================================================
+   HELPERS
+   ============================================================ */
+const $ = id => document.getElementById(id);
+const todayISO = () => new Date().toLocaleDateString("en-CA"); // YYYY-MM-DD, local
+function isVisible(c) { return !c.hidden || revealed.has(c.id); }
+
+/* Streak: consecutive days (ending today or yesterday) with ≥1 completion. */
+function computeStreak() {
+  const days = new Set(Object.values(state.dates));
+  if (days.size === 0) return 0;
+  const d = new Date();
+  // Allow the streak to still count if nothing was done yet *today*.
+  if (!days.has(todayISO())) d.setDate(d.getDate() - 1);
+  let streak = 0;
+  while (days.has(d.toLocaleDateString("en-CA"))) { streak++; d.setDate(d.getDate() - 1); }
+  return streak;
+}
+
+/* Animated number counter. */
+function animateNumber(el, to, suffix = "") {
+  const from = parseInt(el.dataset.v || "0", 10);
+  if (from === to || reduceMotion) { el.textContent = to + suffix; el.dataset.v = to; return; }
+  const start = performance.now(), dur = 650;
+  function step(now) {
+    const t = Math.min(1, (now - start) / dur);
+    const eased = 1 - Math.pow(1 - t, 3);
+    el.textContent = Math.round(from + (to - from) * eased) + suffix;
+    if (t < 1) requestAnimationFrame(step); else { el.textContent = to + suffix; el.dataset.v = to; }
+  }
+  requestAnimationFrame(step);
+}
+
+/* ============================================================
+   RENDER
+   ============================================================ */
+function stampMarkup(c) {
+  const date = state.dates[c.id] || todayISO();
+  const d = new Date(date + "T00:00:00");
+  const label = `${String(d.getDate()).padStart(2, "0")} ${d.toLocaleString("en", { month: "short" }).toUpperCase()}`;
+  return `<span class="stamp" aria-hidden="true">
+      <span class="ring"></span>
+      <span class="inner">
+        <span class="s-ic">${CATS[c.cat].icon}</span>
+        <span class="s-txt">${c.cat === "Hidden" ? "Secret" : c.cat}</span>
+        <span class="s-date">${label}</span>
+      </span>
+    </span>`;
+}
+
+function cardMarkup(c) {
+  const locked = c.hidden && !revealed.has(c.id);
+  const isDone = done.has(c.id);
+  const cls = ["card"];
+  if (isDone) { cls.push("done", "instant"); }
+  if (locked) cls.push("locked");
+
+  if (locked) {
+    return `<button class="${cls.join(" ")}" data-id="${c.id}" disabled aria-label="Hidden challenge, locked. Keep completing challenges to reveal it.">
+      <span class="lock-badge" aria-hidden="true">🔒</span>
+      <div class="card-top"><span class="cat-pill"><span class="em">🎌</span><span class="label">Hidden</span></span>
+        <span class="diff Hard">???</span></div>
+      <h3>Mystery Challenge</h3>
+      <p>A hidden challenge waits here. Keep exploring to reveal it.</p>
+      <div class="card-foot"><span class="pts">?? <span class="u">pts</span></span><span class="tap-hint">Locked</span></div>
+    </button>`;
+  }
+
+  return `<button class="${cls.join(" ")}" data-id="${c.id}" role="button" aria-pressed="${isDone}"
+      aria-label="${c.title}. ${c.diff}, ${c.pts} points. ${isDone ? "Completed — tap to remove stamp." : "Tap to stamp complete."}">
+    ${stampMarkup(c)}
+    <div class="card-top">
+      <span class="cat-pill"><span class="em">${CATS[c.cat].icon}</span><span class="label">${CATS[c.cat].label}</span></span>
+      <span class="diff ${c.diff}">${c.diff}</span>
+    </div>
+    <h3>${c.title}</h3>
+    <p>${c.desc}</p>
+    <div class="card-foot">
+      <span class="pts">${c.pts} <span class="u">pts</span></span>
+      <span class="tap-hint">${isDone ? "Stamped ✓" : "Tap to stamp"}</span>
+    </div>
+  </button>`;
+}
+
+function renderGrid() {
+  const grid = $("grid");
+  const list = CHALLENGES.filter(c => activeFilter === "All" || c.cat === activeFilter);
+  grid.innerHTML = list.length
+    ? list.map(cardMarkup).join("")
+    : `<p class="empty">No challenges in this category yet.</p>`;
+  const shownDone = list.filter(c => done.has(c.id)).length;
+  $("filterMeta").textContent = `${shownDone} done of ${list.length}`;
+}
+
+function renderFilters() {
+  const cats = ["All", ...Object.keys(CATS)];
+  $("filters").innerHTML = cats.map(cat => {
+    const on = cat === activeFilter;
+    const count = cat === "All" ? TOTAL : CHALLENGES.filter(c => c.cat === cat).length;
+    const icon = cat === "All" ? "🗾" : CATS[cat].icon;
+    const label = cat === "All" ? "All" : CATS[cat].label;
+    return `<button class="chip" data-cat="${cat}" role="button" aria-pressed="${on}">
+      <span aria-hidden="true">${icon}</span> ${label} <span class="c">${count}</span></button>`;
+  }).join("");
+}
+
+function renderAchievements() {
+  const strip = $("achStrip");
+  const unlocked = new Set(ACHIEVEMENTS.filter(a => a.test(done)).map(a => a.id));
+  strip.innerHTML = ACHIEVEMENTS.map(a => {
+    const on = unlocked.has(a.id);
+    return `<div class="ach ${on ? "on" : ""}" data-ach="${a.id}" aria-label="${a.title}: ${a.desc}. ${on ? "Unlocked." : "Locked."}">
+      <div class="ic" aria-hidden="true">${a.ic}</div>
+      <div><div class="t">${a.title}</div><div class="d">${on ? "Unlocked" : a.desc}</div></div>
+    </div>`;
+  }).join("");
+  $("achDone").textContent = unlocked.size;
+  $("achTotal").textContent = ACHIEVEMENTS.length;
+}
+
+/* The full recompute — pure function of {done, revealed, dates}. Called on
+   every change so nothing can drift. */
+function renderStats() {
+  const pts = pointsOf(done);
+  const doneCount = done.size;
+  const pct = Math.round((doneCount / TOTAL) * 100);
+  const rank = rankFor(pts);
+  const streak = computeStreak();
+
+  // Hinomaru ring
+  const R = 52, C = 2 * Math.PI * R;
+  const ring = $("ring");
+  ring.style.strokeDasharray = C;
+  ring.style.strokeDashoffset = C * (1 - doneCount / TOTAL);
+
+  animateNumber($("discPct"), pct, "%");
+  $("barFill").style.width = pct + "%";
+  $("miniFill").style.width = pct + "%";
+  $("miniPct").textContent = pct + "%";
+  $("doneCount").textContent = doneCount;
+  $("totalCount").textContent = TOTAL;
+
+  animateNumber($("sPct"), pct, "%");
+  $("sRank").textContent = rank;
+  animateNumber($("sPoints"), pts);
+  animateNumber($("sDone"), doneCount);
+  animateNumber($("sLeft"), TOTAL - doneCount);
+  animateNumber($("sStreak"), streak);
+
+  $("rankName").textContent = rank;
+  const nr = nextRankInfo(pts);
+  $("nextRank").textContent = nr ? `${nr.need} pts to ${nr.name}` : "Max rank reached";
+}
+
+function renderAll() { renderFilters(); renderGrid(); renderAchievements(); renderStats(); }
+
+/* ============================================================
+   INTERACTION — toggle, reveal, celebrate
+   ============================================================ */
+function toggle(id) {
+  const c = CHALLENGES.find(x => x.id === id);
+  if (!c || (c.hidden && !revealed.has(id))) return;
+
+  const wasDone = done.has(id);
+  if (wasDone) {
+    done.delete(id);
+    delete state.dates[id];
+  } else {
+    done.add(id);
+    state.dates[id] = todayISO();
+  }
+  state.completed = [...done];
+
+  // Persist + recompute everything from state.
+  saveState();
+  renderStats();
+  renderGrid();      // re-stamp; new card gets .instant so no re-thunk on siblings
+  renderAchievements();
+
+  if (!wasDone) {
+    // Springy stamp on the just-completed card (remove .instant so it animates).
+    const el = document.querySelector(`.card[data-id="${id}"]`);
+    if (el) { el.classList.remove("instant"); void el.offsetWidth; }
+    burst();
+    chime();
+
+    // Roll to reveal a hidden challenge (only when completing a *visible* one).
+    if (!c.hidden) maybeRevealHidden();
+
+    // Celebrations (rank-up, achievements, finale) computed from fresh state.
+    celebrate();
+
+    if (done.size === TOTAL) showFinale();
+  } else {
+    // Un-stamp: recompute celebration baselines so re-earning re-fires later.
+    prevRank = rankFor(pointsOf(done));
+    prevAch = new Set(ACHIEVEMENTS.filter(a => a.test(done)).map(a => a.id));
+  }
+}
+
+function maybeRevealHidden() {
+  const stillLocked = HIDDEN_IDS.filter(h => !revealed.has(h));
+  if (stillLocked.length === 0) return;
+  if (Math.random() >= 0.35) return;
+  const pick = stillLocked[Math.floor(Math.random() * stillLocked.length)];
+  revealed.add(pick);
+  state.revealed = [...revealed];
+  saveState();
+  renderGrid();
+  const el = document.querySelector(`.card[data-id="${pick}"]`);
+  const c = CHALLENGES.find(x => x.id === pick);
+  if (el) { el.classList.add("reveal-anim"); el.addEventListener("animationend", () => el.classList.remove("reveal-anim"), { once: true }); }
+  toast("🎌", "Hidden challenge revealed!", c ? c.title : "");
+}
+
+function celebrate() {
+  const pts = pointsOf(done);
+  const rank = rankFor(pts);
+  if (rank !== prevRank && RANKS.findIndex(r => r[1] === rank) > RANKS.findIndex(r => r[1] === prevRank)) {
+    const badge = $("rankBadge");
+    badge.classList.remove("pop"); void badge.offsetWidth; badge.classList.add("pop");
+    toast("⭐️", "Rank up!", `You are now ${rank}`);
+    burst(true);
+  }
+  prevRank = rank;
+
+  const nowAch = new Set(ACHIEVEMENTS.filter(a => a.test(done)).map(a => a.id));
+  for (const a of ACHIEVEMENTS) {
+    if (nowAch.has(a.id) && !prevAch.has(a.id)) {
+      toast(a.ic, "Achievement unlocked", a.title);
+      const el = document.querySelector(`.ach[data-ach="${a.id}"]`);
+      if (el) { el.classList.add("just"); el.addEventListener("animationend", () => {}, { once: true }); setTimeout(() => el.classList.remove("just"), 1200); }
+    }
+  }
+  prevAch = nowAch;
+}
+
+/* ============================================================
+   TOASTS
+   ============================================================ */
+function toast(ic, title, desc) {
+  const wrap = $("toasts");
+  const el = document.createElement("div");
+  el.className = "toast";
+  el.innerHTML = `<span class="ti" aria-hidden="true">${ic}</span><span><span class="tt">${title}</span>${desc ? `<br><span class="td">${desc}</span>` : ""}</span>`;
+  wrap.appendChild(el);
+  setTimeout(() => el.remove(), 3600);
+}
+
+/* ============================================================
+   CONFETTI — tiny self-contained canvas engine (~50 lines).
+   Respects prefers-reduced-motion (renders nothing).
+   ============================================================ */
+const cv = $("confetti"), cx = cv.getContext("2d");
+let parts = [], rafOn = false;
+function sizeCanvas() {
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  cv.width = innerWidth * dpr; cv.height = innerHeight * dpr;
+  cx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+sizeCanvas();
+addEventListener("resize", sizeCanvas);
+
+const COLORS = ["#C73E3A", "#B08D57", "#2F5D46", "#A32C29", "#E8C36B", "#FFFFFF"];
+function burst(big = false, fromTop = false) {
+  if (reduceMotion) return;
+  const n = big ? 130 : 55;
+  const ox = innerWidth / 2, oy = fromTop ? -10 : innerHeight * 0.42;
+  for (let i = 0; i < n; i++) {
+    const a = Math.random() * Math.PI * 2, sp = 3 + Math.random() * (big ? 11 : 8);
+    parts.push({
+      x: ox, y: oy,
+      vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - (big ? 4 : 6),
+      g: 0.14 + Math.random() * 0.1, w: 6 + Math.random() * 6, h: 8 + Math.random() * 8,
+      rot: Math.random() * Math.PI, vr: (Math.random() - 0.5) * 0.3,
+      col: COLORS[(Math.random() * COLORS.length) | 0], life: 0, max: 90 + Math.random() * 50,
+    });
+  }
+  if (!rafOn) { rafOn = true; requestAnimationFrame(tick); }
+}
+function tick() {
+  cx.clearRect(0, 0, cv.width, cv.height);
+  parts = parts.filter(p => p.life < p.max && p.y < innerHeight + 40);
+  for (const p of parts) {
+    p.life++; p.vy += p.g; p.x += p.vx; p.y += p.vy; p.rot += p.vr;
+    cx.save(); cx.translate(p.x, p.y); cx.rotate(p.rot);
+    cx.globalAlpha = Math.max(0, 1 - p.life / p.max);
+    cx.fillStyle = p.col; cx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
+    cx.restore();
+  }
+  if (parts.length) requestAnimationFrame(tick); else { rafOn = false; cx.clearRect(0, 0, cv.width, cv.height); }
+}
+
+/* ============================================================
+   SOUND — tiny WebAudio chime behind a mute toggle (default OFF).
+   ============================================================ */
+let audioCtx = null;
+function chime() {
+  if (!state.sound || reduceMotion) return;
+  try {
+    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+    const now = audioCtx.currentTime;
+    [880, 1320].forEach((f, i) => {
+      const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+      o.type = "sine"; o.frequency.value = f;
+      g.gain.setValueAtTime(0.0001, now + i * 0.08);
+      g.gain.exponentialRampToValueAtTime(0.14, now + i * 0.08 + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + i * 0.08 + 0.4);
+      o.connect(g).connect(audioCtx.destination);
+      o.start(now + i * 0.08); o.stop(now + i * 0.08 + 0.42);
+    });
+  } catch {}
+}
+
+/* ============================================================
+   FINALE
+   ============================================================ */
+function showFinale() {
+  $("finale").classList.add("show");
+  if (!reduceMotion) {
+    let n = 0;
+    const iv = setInterval(() => { burst(true, true); if (++n >= 5) clearInterval(iv); }, 550);
+  }
+}
+
+/* ============================================================
+   RANDOM CHALLENGE (🎲)
+   ============================================================ */
+function randomChallenge() {
+  const pool = CHALLENGES.filter(c => isVisible(c) && !done.has(c.id));
+  if (pool.length === 0) { toast("🎉", "All done!", "Every unlocked challenge is stamped."); return; }
+  const pick = pool[Math.floor(Math.random() * pool.length)];
+  if (activeFilter !== "All" && pick.cat !== activeFilter) { activeFilter = "All"; renderAll(); }
+  const el = document.querySelector(`.card[data-id="${pick.id}"]`);
+  if (el) {
+    el.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "center" });
+    el.classList.remove("highlight"); void el.offsetWidth; el.classList.add("highlight");
+    el.addEventListener("animationend", () => el.classList.remove("highlight"), { once: true });
+    setTimeout(() => { try { el.focus({ preventScroll: true }); } catch {} }, reduceMotion ? 0 : 500);
+  }
+}
+
+/* ============================================================
+   DAILY QUOTE — deterministic by day-of-year.
+   ============================================================ */
+function setQuote() {
+  const now = new Date();
+  const doy = Math.floor((now - new Date(now.getFullYear(), 0, 0)) / 864e5);
+  $("quote").textContent = QUOTES[doy % QUOTES.length];
+}
+
+/* ============================================================
+   WIRING
+   ============================================================ */
+$("grid").addEventListener("click", e => {
+  const card = e.target.closest(".card[data-id]");
+  if (card && !card.disabled) toggle(card.dataset.id);
+});
+$("filters").addEventListener("click", e => {
+  const chip = e.target.closest(".chip[data-cat]");
+  if (!chip) return;
+  activeFilter = chip.dataset.cat;
+  renderFilters(); renderGrid();
+});
+$("dice").addEventListener("click", () => {
+  const d = $("dice");
+  d.classList.remove("roll"); void d.offsetWidth; d.classList.add("roll");
+  randomChallenge();
+});
+$("mute").addEventListener("click", () => {
+  state.sound = !state.sound; saveState();
+  const b = $("mute");
+  b.textContent = state.sound ? "🔊" : "🔇";
+  b.setAttribute("aria-pressed", String(state.sound));
+  b.setAttribute("aria-label", state.sound ? "Sound is on" : "Sound is off");
+  if (state.sound) chime();
+});
+$("finaleClose").addEventListener("click", () => $("finale").classList.remove("show"));
+$("finale").addEventListener("click", e => { if (e.target === $("finale")) $("finale").classList.remove("show"); });
+document.addEventListener("keydown", e => { if (e.key === "Escape") $("finale").classList.remove("show"); });
+
+/* ============================================================
+   INIT — restore everything from state on load.
+   ============================================================ */
+(function init() {
+  const m = $("mute");
+  m.textContent = state.sound ? "🔊" : "🔇";
+  m.setAttribute("aria-pressed", String(state.sound));
+  m.setAttribute("aria-label", state.sound ? "Sound is on" : "Sound is off");
+  setQuote();
+  renderAll();
+})();
+</script>
