@@ -1,9 +1,13 @@
+<!doctype html>
+<html lang="en">
+<head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="theme-color" content="#FAFAF7" media="(prefers-color-scheme: light)" />
 <meta name="theme-color" content="#121212" media="(prefers-color-scheme: dark)" />
 <meta name="description" content="Explore Japan beyond the tourist trail. Complete challenges, collect memory stamps, experience the culture." />
 <title>Japan Challenge Passport</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><circle cx=%2250%22 cy=%2250%22 r=%2234%22 fill=%22%23C73E3A%22/></svg>" />
 
 <!--
   Japan Challenge Passport — single-file travel game / journal / passport.
@@ -233,12 +237,18 @@
   }
   .card {
     position: relative; background: var(--card); border: 1px solid var(--line);
-    border-radius: var(--radius); padding: 20px 18px 18px; box-shadow: var(--shadow-sm);
-    text-align: left; width: 100%; color: inherit; overflow: hidden;
+    border-radius: var(--radius); box-shadow: var(--shadow-sm); overflow: hidden;
     transition: transform .35s var(--spring), box-shadow .35s var(--ease), border-color .3s;
     min-height: 148px; display: flex; flex-direction: column;
   }
   .card:hover { transform: translateY(-3px); box-shadow: var(--shadow-md); }
+  /* The stampable region is its own button, separate from the details toggle. */
+  .stampzone {
+    all: unset; box-sizing: border-box; display: flex; flex-direction: column; flex: 1 1 auto;
+    width: 100%; padding: 20px 18px 16px; cursor: pointer; color: inherit;
+    font: inherit; text-align: left; -webkit-tap-highlight-color: transparent;
+  }
+  .stampzone:focus-visible { outline: 3px solid var(--shu); outline-offset: -3px; }
   .card.done { border-color: color-mix(in srgb, var(--shu) 35%, var(--line)); background: var(--card-2); }
   .card.highlight { animation: pulseGlow 1.6s var(--ease); border-color: var(--shu); }
   @keyframes pulseGlow {
@@ -289,21 +299,45 @@
   .stamp .s-txt { font-size: 8px; font-weight: 800; letter-spacing: .12em; margin-top: 3px; text-transform: uppercase; }
   .stamp .s-date { font-size: 8px; font-weight: 700; margin-top: 2px; font-variant-numeric: tabular-nums; }
 
-  /* Hidden / mystery card */
-  .card.locked { border-style: dashed; border-color: var(--line-strong); background: var(--card-2); }
-  .card.locked h3, .card.locked p { filter: blur(5px); user-select: none; opacity: .7; }
-  .card.locked .cat-pill .label { filter: blur(4px); }
-  .lock-badge {
-    position: absolute; top: 14px; right: 14px; width: 34px; height: 34px; border-radius: 50%;
-    display: grid; place-items: center; font-size: 15px;
-    background: color-mix(in srgb, var(--gold) 18%, transparent); color: var(--gold);
-    border: 1px solid color-mix(in srgb, var(--gold) 30%, transparent);
+  /* "How to" expandable details — a separate control from the stamp toggle */
+  .how-btn {
+    all: unset; box-sizing: border-box; display: flex; align-items: center; justify-content: space-between;
+    gap: 8px; width: 100%; min-height: 44px; padding: 11px 18px; cursor: pointer;
+    border-top: 1px solid var(--line); color: var(--ink-soft);
+    font-size: 12.5px; font-weight: 700; letter-spacing: .01em;
+    -webkit-tap-highlight-color: transparent; transition: background .2s var(--ease), color .2s;
   }
-  .card.reveal-anim { animation: revealPop .8s var(--spring); }
-  @keyframes revealPop {
-    0% { transform: scale(.9) rotate(-2deg); box-shadow: 0 0 0 6px color-mix(in srgb, var(--gold) 40%, transparent); }
-    50% { transform: scale(1.05); box-shadow: 0 0 0 3px var(--gold), var(--shadow-lg); }
-    100% { transform: scale(1); box-shadow: var(--shadow-sm); }
+  .how-btn:hover { background: color-mix(in srgb, var(--gold) 8%, transparent); color: var(--ink); }
+  .how-btn:focus-visible { outline: 3px solid var(--shu); outline-offset: -3px; }
+  .how-btn .chev { font-size: 18px; line-height: 1; color: var(--gold); transition: transform .35s var(--spring); transform: rotate(90deg); }
+  .how-btn[aria-expanded="true"] .chev { transform: rotate(-90deg); }
+
+  /* Height animation via grid-template-rows 0fr↔1fr (Safari 16+, no magic numbers). */
+  .how-panel { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .38s var(--ease); }
+  .how-panel.open { grid-template-rows: 1fr; }
+  .how-clip { overflow: hidden; }
+  .how-body { padding: 2px 18px 18px; }
+  .how-steps {
+    margin: 0; padding: 0; list-style: none; counter-reset: step;
+    display: flex; flex-direction: column; gap: 8px;
+  }
+  .how-steps li {
+    counter-increment: step; position: relative; padding-left: 30px;
+    font-size: 12.5px; line-height: 1.45; color: var(--ink-soft);
+  }
+  .how-steps li::before {
+    content: counter(step); position: absolute; left: 0; top: 0;
+    width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center;
+    font-size: 11px; font-weight: 800; color: #fff; background: var(--shu);
+  }
+  .how-tip {
+    margin-top: 12px; padding: 10px 12px; border-radius: 10px; font-size: 12px; line-height: 1.4;
+    color: var(--ink); background: color-mix(in srgb, var(--gold) 12%, transparent);
+    border: 1px solid color-mix(in srgb, var(--gold) 26%, transparent);
+  }
+  .how-tip .lbl {
+    display: inline-block; margin-right: 6px; font-weight: 800; font-size: 10px;
+    letter-spacing: .09em; text-transform: uppercase; color: var(--gold);
   }
 
   .empty { grid-column: 1 / -1; text-align: center; color: var(--ink-faint); padding: 48px 0; font-size: 14px; }
@@ -377,6 +411,8 @@
     *, *::before, *::after { animation-duration: .001ms !important; animation-iteration-count: 1 !important; transition-duration: .001ms !important; }
   }
 </style>
+</head>
+<body>
 
 <!-- ============================ STICKY TOPBAR ============================ -->
 <header class="topbar">
@@ -488,58 +524,155 @@ const CATS = {
   Language:    { icon: "🗣", label: "Language" },
   Social:      { icon: "🤝", label: "Social" },
   Photography: { icon: "📷", label: "Photography" },
-  Hidden:      { icon: "🎌", label: "Hidden" },
+  Wildcard:    { icon: "🎌", label: "Wildcard" },
 };
 
 const CHALLENGES = [
   // Culture
-  { id: "cul-shrine",   cat: "Culture", title: "Visit a shrine, properly", desc: "Learn the etiquette — wash your hands, ring the bell, bow correctly.", diff: "Easy", pts: 5 },
-  { id: "cul-omikuji",  cat: "Culture", title: "Draw an Omikuji", desc: "Pull a paper fortune and translate what it tells you.", diff: "Easy", pts: 5 },
-  { id: "cul-ema",      cat: "Culture", title: "Write an Ema", desc: "Hang a wooden plaque with a wish at a shrine.", diff: "Easy", pts: 10 },
-  { id: "cul-garden",   cat: "Culture", title: "Sit in a Japanese garden", desc: "Ten minutes of stillness. No phone. Just the garden.", diff: "Medium", pts: 10 },
-  { id: "cul-old",      cat: "Culture", title: "Stand before something ancient", desc: "Visit something over 300 years old and let it sink in.", diff: "Easy", pts: 5 },
+  { id: "cul-shrine", cat: "Culture", title: "Visit a shrine, properly", desc: "Learn the etiquette — wash your hands, ring the bell, bow correctly.", diff: "Easy", pts: 5,
+    steps: ["Find the temizuya (water basin) by the gate — ladle: left hand, right hand, sip-splash for the mouth", "Coin in the box, ring the bell to wake the kami", "Bow twice, clap twice, silent wish, bow once"],
+    tip: "The 5-yen coin (go-en) sounds like 'fate/connection' — locals save them for exactly this." },
+  { id: "cul-omikuji", cat: "Culture", title: "Draw an Omikuji", desc: "Pull a paper fortune and translate what it tells you.", diff: "Easy", pts: 5,
+    steps: ["Drop ¥100, shake the box, pull out your numbered stick", "Trade the number for your paper fortune (omikuji)", "Bad luck? Tie it to the rack and leave it behind"],
+    tip: "Great luck is dai-kichi (大吉) — the jackpot. Keep that one in your pocket." },
+  { id: "cul-ema", cat: "Culture", title: "Write an Ema", desc: "Hang a wooden plaque with a wish at a shrine.", diff: "Easy", pts: 10,
+    steps: ["Buy a wooden ema plaque at the shrine shop", "Write a wish on the back — kids draw theirs", "Hang it with the others and let the kami read it"],
+    tip: "Read everyone else's wishes first — they range from 'world peace' to 'please pass my exam.'" },
+  { id: "cul-garden", cat: "Culture", title: "Sit in a Japanese garden", desc: "Ten minutes of stillness. No phone. Just the garden.", diff: "Medium", pts: 10,
+    steps: ["Find a bench in a proper garden and set a 10-minute timer", "Phones away — everyone, no cheating", "Count how many different greens you can spot"],
+    tip: "These gardens are built to look different from every angle. Move one bench over, look again." },
+  { id: "cul-old", cat: "Culture", title: "Stand before something ancient", desc: "Visit something over 300 years old and let it sink in.", diff: "Easy", pts: 5,
+    steps: ["Find something built before 1725 — a temple, gate, tree, or bridge", "Work out how many generations have touched it", "Stand exactly where a samurai once stood"],
+    tip: "Temples list their founding year on a plaque — hunt for the oldest number you can find." },
 
   // Food
-  { id: "food-jp",      cat: "Food", title: "Order entirely in Japanese", desc: "The whole meal — greeting, order, thanks — no English.", diff: "Medium", pts: 15 },
-  { id: "food-nomenu",  cat: "Food", title: "Eat where there's no English menu", desc: "Point, guess, trust the chef. Adventure on a plate.", diff: "Medium", pts: 15 },
-  { id: "food-queue",   cat: "Food", title: "Follow the local queue", desc: "Pick a restaurant purely because locals are lining up.", diff: "Medium", pts: 20 },
-  { id: "food-five",    cat: "Food", title: "Try five brand-new foods", desc: "Five things you've genuinely never eaten before.", diff: "Medium", pts: 15 },
-  { id: "food-konbini", cat: "Food", title: "Konbini breakfast under ¥800", desc: "Build a convenience-store breakfast for the whole family.", diff: "Easy", pts: 10 },
-  { id: "food-ramen",   cat: "Food", title: "Eat ramen standing up", desc: "Slurp at a stand-and-eat counter like a commuter.", diff: "Medium", pts: 15 },
-  { id: "food-snack",   cat: "Food", title: "Buy a mystery snack", desc: "Grab a random snack you've never seen and just try it.", diff: "Easy", pts: 5 },
+  { id: "food-jp", cat: "Food", title: "Order entirely in Japanese", desc: "The whole meal — greeting, order, thanks — no English.", diff: "Medium", pts: 15,
+    steps: ["Learn the lines: 'sumimasen' (excuse me), '…o kudasai' (…please)", "Order the whole meal — no pointing, no English", "Finish with 'gochisousama!' (thanks for the feast)"],
+    tip: "'Osusume wa?' (what do you recommend?) instantly turns a waiter into your guide." },
+  { id: "food-nomenu", cat: "Food", title: "Eat where there's no English menu", desc: "Point, guess, trust the chef. Adventure on a plate.", diff: "Medium", pts: 15,
+    steps: ["Pick a place whose menu is all kanji and hiragana", "Order by translating, guessing, or trusting the chef", "Whatever arrives, that's dinner — commit"],
+    tip: "Photo menus and the plastic food in the window are your secret cheat codes." },
+  { id: "food-queue", cat: "Food", title: "Follow the local queue", desc: "Pick a restaurant purely because locals are lining up.", diff: "Medium", pts: 20,
+    steps: ["Spot a line of locals and join the back of it", "Don't ask what's ahead — the queue is the review", "Order whatever the person in front of you got"],
+    tip: "A line at 2pm means it's worth waiting for. Tourists eat at noon; locals know better." },
+  { id: "food-five", cat: "Food", title: "Try five brand-new foods", desc: "Five things you've genuinely never eaten before.", diff: "Medium", pts: 15,
+    steps: ["Keep a tally on your phone: five foods you've never eaten", "Konbini shelves and festival stalls fill it fast", "Everyone tries each one — no chickening out"],
+    tip: "Start easy with taiyaki, build up to the wobbly stuff like natto. Points for bravery." },
+  { id: "food-konbini", cat: "Food", title: "Konbini breakfast under ¥800", desc: "Build a convenience-store breakfast for the whole family.", diff: "Easy", pts: 10,
+    steps: ["¥800 per person, everyone shops solo", "Must include one onigiri and one mystery item you can't identify", "Taste-test picnic — rate each other's hauls"],
+    tip: "Ask 'atatamemasu ka?' and they'll heat it. The egg sando is famous for a reason." },
+  { id: "food-ramen", cat: "Food", title: "Eat ramen standing up", desc: "Slurp at a stand-and-eat counter like a commuter.", diff: "Medium", pts: 15,
+    steps: ["Find a stand-and-slurp counter — often right by train stations", "Buy your ticket from the vending machine at the door", "Eat fast, slurp loud, free up the counter"],
+    tip: "Slurping is polite here — it cools the noodles AND tells the chef you love it." },
 
   // Adventure
-  { id: "adv-lost",     cat: "Adventure", title: "Get intentionally lost", desc: "Put the map away and wander for a full hour.", diff: "Hard", pts: 20 },
-  { id: "adv-neigh",    cat: "Adventure", title: "Explore off the itinerary", desc: "Discover a neighbourhood you had no plan to visit.", diff: "Medium", pts: 15 },
-  { id: "adv-steps",    cat: "Adventure", title: "Walk 25,000 steps", desc: "One big day on foot. See how far the city carries you.", diff: "Hard", pts: 15 },
-  { id: "adv-transport",cat: "Adventure", title: "Ride all four", desc: "A shinkansen, a subway, a local train and a bus — all in one trip.", diff: "Medium", pts: 15 },
-  { id: "adv-early",    cat: "Adventure", title: "Beat the crowds", desc: "Wake early and have a famous place almost to yourselves.", diff: "Easy", pts: 10 },
+  { id: "adv-lost", cat: "Adventure", title: "Get intentionally lost", desc: "Put the map away and wander for a full hour.", diff: "Hard", pts: 20,
+    steps: ["Pick a direction, put the map away for one hour", "Turn wherever looks interesting — tiny alleys are where Japan keeps the good stuff", "Collect one 'find': a shrine, a cat, a very specific shop"],
+    tip: "Japan is one of the safest places on earth to be lost. That's why this works." },
+  { id: "adv-neigh", cat: "Adventure", title: "Explore off the itinerary", desc: "Discover a neighbourhood you had no plan to visit.", diff: "Medium", pts: 15,
+    steps: ["Pick a neighbourhood with zero on your plan", "Get off a stop early and just walk in", "Find one thing you'd have missed otherwise"],
+    tip: "The stops between the famous ones are where regular Japan actually lives." },
+  { id: "adv-steps", cat: "Adventure", title: "Walk 25,000 steps", desc: "One big day on foot. See how far the city carries you.", diff: "Hard", pts: 15,
+    steps: ["Open your phone's step counter first thing", "Choose walking over trains all day", "Cross 25,000 before bed — check together"],
+    tip: "Temple hopping in Kyoto racks up steps without ever feeling like exercise." },
+  { id: "adv-transport", cat: "Adventure", title: "Ride all four", desc: "A shinkansen, a subway, a local train and a bus — all in one trip.", diff: "Medium", pts: 15,
+    steps: ["Plan a day that chains a shinkansen, subway, local train and bus", "Tick each one off as you ride it", "Rate them: which was the best ride?"],
+    tip: "Get an IC card (Suica or ICOCA) — tap on, tap off, works on nearly everything." },
 
   // Language
-  { id: "lang-coffee",  cat: "Language", title: "Order coffee in Japanese", desc: "Just the coffee — but all of it, in Japanese.", diff: "Easy", pts: 10 },
-  { id: "lang-dir",     cat: "Language", title: "Ask directions in Japanese", desc: "Stop someone and ask the way — then follow it.", diff: "Medium", pts: 15 },
-  { id: "lang-words",   cat: "Language", title: "Learn five new words", desc: "Five fresh Japanese words, actually used out loud today.", diff: "Easy", pts: 10 },
-  { id: "lang-sign",    cat: "Language", title: "Read a sign first", desc: "Sound out a Japanese sign before you translate it.", diff: "Medium", pts: 10 },
+  { id: "lang-dir", cat: "Language", title: "Ask directions in Japanese", desc: "Stop someone and ask the way — then follow it.", diff: "Medium", pts: 15,
+    steps: ["Learn '…wa doko desu ka?' (where is …?)", "Stop a friendly-looking local and ask about a real place", "Follow their pointing and 'arigatou' your way there"],
+    tip: "People here will often walk you halfway there themselves. Be ready to be amazed." },
+  { id: "lang-words", cat: "Language", title: "Learn five new words", desc: "Five fresh Japanese words, actually used out loud today.", diff: "Easy", pts: 10,
+    steps: ["Collect five brand-new Japanese words today", "Say each one to a real person, not just each other", "Test the whole family at dinner"],
+    tip: "Start with the daily drivers: sumimasen, arigatou, oishii, kawaii, sugoi." },
+  { id: "lang-sign", cat: "Language", title: "Read a sign first", desc: "Sound out a Japanese sign before you translate it.", diff: "Medium", pts: 10,
+    steps: ["Spot a sign in Japanese — don't reach for the camera translator", "Sound out the hiragana and katakana yourself first", "Then check: how close were you?"],
+    tip: "Katakana spells out foreign words — コーヒー is literally 'ko-o-hi-i.' Crack that code first." },
 
   // Social
-  { id: "soc-kanpai",   cat: "Social", title: "Kanpai with locals", desc: "Raise a glass and toast with people you just met.", diff: "Hard", pts: 20 },
-  { id: "soc-rec",      cat: "Social", title: "Ask a local's favourite", desc: "Ask someone for the restaurant they truly love — then go.", diff: "Medium", pts: 20 },
-  { id: "soc-convo",    cat: "Social", title: "Have a five-minute chat", desc: "A real five-minute conversation with a Japanese person.", diff: "Hard", pts: 25 },
-  { id: "soc-compl",    cat: "Social", title: "Compliment someone in Japanese", desc: "Make a stranger smile with words you learned here.", diff: "Easy", pts: 10 },
+  { id: "soc-kanpai", cat: "Social", title: "Kanpai with locals", desc: "Raise a glass and toast with people you just met.", diff: "Hard", pts: 20,
+    steps: ["Find a lively izakaya (Japanese pub) counter", "Catch someone's eye, raise your glass, say 'kanpai!' (cheers!)", "Let the conversation happen from there"],
+    tip: "In Japan you pour for others and they pour for you — never fill your own glass." },
+  { id: "soc-rec", cat: "Social", title: "Ask a local's favourite", desc: "Ask someone for the restaurant they truly love — then go.", diff: "Medium", pts: 20,
+    steps: ["Ask a shopkeeper or waiter for their own favourite restaurant", "Try it: 'osusume no mise wa?' (your recommended spot?)", "Actually go — that's the whole point"],
+    tip: "Locals send you somewhere they'd never write in a guidebook. Trust it completely." },
+  { id: "soc-convo", cat: "Social", title: "Have a five-minute chat", desc: "A real five-minute conversation with a Japanese person.", diff: "Hard", pts: 25,
+    steps: ["Find a patient stranger — a shopkeeper, a fellow traveller, a grandpa in a park", "Mix Japanese, English and gestures freely", "Keep it going for five real minutes"],
+    tip: "Compliment their town or ask about their day — everyone opens up to that." },
+  { id: "soc-compl", cat: "Social", title: "Compliment someone in Japanese", desc: "Make a stranger smile with words you learned here.", diff: "Easy", pts: 10,
+    steps: ["Learn one: 'suteki desu ne' (that's lovely) or 'sugoi!' (amazing!)", "Aim it at something real — a meal, a shop, a kimono", "Watch the smile land"],
+    tip: "'Kawaii!' (cute!) works on dogs, kids and keychains alike. Deploy freely." },
 
   // Photography
-  { id: "photo-recreate", cat: "Photography", title: "Recreate a famous photo", desc: "Find the spot and match an iconic Japan travel shot.", diff: "Medium", pts: 15 },
-  { id: "photo-story",    cat: "Photography", title: "Take a photo that tells a story", desc: "One frame that says more than the postcard version.", diff: "Easy", pts: 10 },
+  { id: "photo-recreate", cat: "Photography", title: "Recreate a famous photo", desc: "Find the spot and match an iconic Japan travel shot.", diff: "Medium", pts: 15,
+    steps: ["Pick an iconic shot — Fushimi torii, Shibuya crossing, Fuji behind a train", "Hunt down the exact spot", "Match the angle and recreate it, family edition"],
+    tip: "Half the fun is the search. Compare yours to the original side by side." },
+  { id: "photo-story", cat: "Photography", title: "Take a photo that tells a story", desc: "One frame that says more than the postcard version.", diff: "Easy", pts: 10,
+    steps: ["Skip the postcard shot — look for a small human moment", "A tired commuter, steam off a bowl, a kid chasing pigeons", "Take the one frame that needs no caption"],
+    tip: "The best travel photos have a person, or a hint of one. Wait for the moment." },
 
-  // Hidden (revealed by chance as you play)
-  { id: "hid-karaoke",  cat: "Hidden", title: "Sing karaoke", desc: "Book a room and actually sing — badly is fine.", diff: "Hard", pts: 30, hidden: true },
-  { id: "hid-lasttrain",cat: "Hidden", title: "Ride the last train", desc: "Catch the very last train of the night home.", diff: "Hard", pts: 30, hidden: true },
-  { id: "hid-vending",  cat: "Hidden", title: "Find a bizarre vending machine", desc: "Track down a machine selling something wonderfully strange.", diff: "Hard", pts: 30, hidden: true },
-  { id: "hid-festival", cat: "Hidden", title: "Attend a local festival", desc: "Stumble into a matsuri and stay for the whole thing.", diff: "Hard", pts: 30, hidden: true },
-  { id: "hid-morning",  cat: "Hidden", title: "A Japanese-only morning", desc: "Use only Japanese from waking until noon.", diff: "Hard", pts: 30, hidden: true },
+  // NEW — Culture (Qwests, Japan-adapted)
+  { id: "cul-forest", cat: "Culture", title: "Forest Bathing", desc: "Shinrin-yoku: the Japanese art of letting a forest slow you down.", diff: "Medium", pts: 15,
+    steps: ["Find serious trees — a temple forest, the Arashiyama bamboo grove, or Meiji Jingu's gravel paths", "Phones in pockets. Walk at half speed for 40 minutes", "One sense at a time: just sounds for a while, then smells, then light through the leaves"],
+    tip: "森林浴 (shinrin-yoku) literally means 'forest bath.' You're not walking somewhere — the walking IS the somewhere." },
+  { id: "cul-onsen", cat: "Culture", title: "Onsen Like You Mean It", desc: "A proper hot-spring soak, etiquette and all.", diff: "Medium", pts: 15,
+    steps: ["Find an onsen or a neighbourhood sento (bathhouse)", "Wash and rinse completely at the seated showers BEFORE the bath — the one sacred rule", "Small towel on your head, never in the water. Ease in, exhale, stay a while"],
+    tip: "Post-bath cold coffee milk (コーヒー牛乳), one hand on hip, is a national institution." },
+  { id: "cul-master", cat: "Culture", title: "Watch a Master at Work", desc: "Find skilled hands and study them.", diff: "Easy", pts: 10,
+    steps: ["Post up where craft happens in the open: a soba maker, a sushi counter, a taiyaki griddle", "Watch quietly for 15 minutes — long enough to see the loop repeat", "Spot one tiny move they've clearly done ten thousand times"],
+    tip: "Buy the thing afterwards. Watching, then tasting, is the whole show." },
+  { id: "cul-tea", cat: "Culture", title: "Tea, Slowly", desc: "One good tea, several steeps, zero hurry.", diff: "Easy", pts: 10,
+    steps: ["Find a teahouse pouring proper sencha or matcha — department-store tea salons count", "Steep and re-steep: the second and third pours taste different, and that's the point", "Everyone shares a verdict: which steep wins?"],
+    tip: "Say 'oishii!' (delicious!) and mean it." },
+
+  // NEW — Food
+  { id: "food-depachika", cat: "Food", title: "Depachika Food Crawl", desc: "The department-store basement food halls are a food theme park. Do a lap.", diff: "Medium", pts: 15,
+    steps: ["Descend into any big department store's basement — the depachika", "Everyone picks ONE amazing-looking thing from a different counter", "Take the haul to a park and taste everything together"],
+    tip: "Go an hour before closing — the discount stickers start appearing." },
+  { id: "food-market", cat: "Food", title: "Morning Market Before It Fills", desc: "Beat the tour buses to a real market.", diff: "Hard", pts: 20,
+    steps: ["Find a morning market — Tsukiji outer market or any local fish and produce market", "Arrive while stalls are still setting up", "Ask one vendor 'osusume wa?' (what do you recommend?) — then eat it for breakfast"],
+    tip: "The best stalls have no English sign and a queue of locals in work boots." },
+  { id: "food-owntour", cat: "Food", title: "Build Your Own Food Tour", desc: "Three stops. Three different foods. Zero guidebook.", diff: "Hard", pts: 20,
+    steps: ["Pick a neighbourhood and plot three food stops using only your eyes and nose", "Rule: each stop must serve a different kind of food", "Walk it, eat it, rank the stops as a family"],
+    tip: "Small portions at each stop — this is a marathon, not a sprint." },
+
+  // NEW — Language
+  { id: "lang-kotowaza", cat: "Language", title: "Learn a Kotowaza", desc: "One Japanese proverb, its story, and a moment to use it.", diff: "Easy", pts: 10,
+    steps: ["Learn one kotowaza — start with 猿も木から落ちる: 'even monkeys fall from trees'", "Find out what picture it paints and when locals say it", "Deploy it once on this trip — when someone drops their gyoza, you're ready"],
+    tip: "Ask a local for THEIR favourite proverb — instant conversation." },
+  { id: "lang-name", cat: "Language", title: "What's in a Name?", desc: "Decode the kanji story behind a place you visited.", diff: "Easy", pts: 10,
+    steps: ["Pick a district you've walked — Shibuya, Asakusa, anywhere", "Find out what its kanji actually mean and how it got the name", "Spot the old story hiding in plain sight on every sign"],
+    tip: "渋谷 (Shibuya) = 'bitter valley.' The valley is still there — you walked down into it." },
+
+  // NEW — Social
+  { id: "soc-relay", cat: "Social", title: "Shinkansen Story Relay", desc: "Turn a long train ride into a family story engine.", diff: "Easy", pts: 10,
+    steps: ["On the next long ride, one person starts a story with a single sentence", "Each person adds ONE sentence, taking turns", "It must feature something you saw in Japan today"],
+    tip: "Mt. Fuji is on the right side heading Tokyo→Kyoto (seat E). Work it into the plot." },
+
+  // NEW — Photography
+  { id: "photo-manhole", cat: "Photography", title: "Manhole Masterpieces", desc: "Japan hides art underfoot. Collect it.", diff: "Easy", pts: 10,
+    steps: ["Every city commissions its own decorated manhole covers — blossoms, castles, even Pokémon", "Photograph five different designs", "Bonus: figure out what each one says about its neighbourhood"],
+    tip: "There are official 'Manhole Cards' that collectors trade — this is a real national hobby." },
+
+  // Wildcard — normal cards worth 30 pts each
+  { id: "hid-karaoke", cat: "Wildcard", title: "Sing karaoke", desc: "Book a room and actually sing — badly is fine.", diff: "Hard", pts: 30,
+    steps: ["Book a private karaoke box for an hour", "Everyone must sing at least one — badly counts double", "Order drinks from the little phone on the wall"],
+    tip: "There's always an English song list. 'Bohemian Rhapsody' is a family-uniting classic." },
+  { id: "hid-vending", cat: "Wildcard", title: "Find a bizarre vending machine", desc: "Track down a machine selling something wonderfully strange.", diff: "Hard", pts: 30,
+    steps: ["Japan has a machine for everything — go hunting", "Find the strangest: hot soup, ramen, eggs, umbrellas, mystery cans", "Buy from it and document the weirdness"],
+    tip: "There are ~4 million of them. Dashi stock and canned bread are out there — find them." },
+  { id: "hid-festival", cat: "Wildcard", title: "Attend a local festival", desc: "Stumble into a matsuri and stay for the whole thing.", diff: "Hard", pts: 30,
+    steps: ["Ask around or check for a matsuri (festival) happening nearby", "Follow the sound of taiko drums and food-stall smoke", "Stay for the whole thing — dancing, floats, fireworks"],
+    tip: "Summer is peak matsuri season. Yukata (summer kimono) optional but highly encouraged." },
+  { id: "hid-morning", cat: "Wildcard", title: "A Japanese-only morning", desc: "Use only Japanese from waking until noon.", diff: "Hard", pts: 30,
+    steps: ["From wake-up to noon, use only Japanese", "Breakfast, directions, tickets — all in the language", "Slip into English and you owe the family a snack"],
+    tip: "Pair it with a real errand — buying breakfast forces the words out." },
+  { id: "hid-nicer", cat: "Wildcard", title: "Leave It Nicer", desc: "The secret local move: a 20-minute litter-pick walk.", diff: "Hard", pts: 30,
+    steps: ["Grab a konbini bag and pick a street or riverbank you've enjoyed", "Twenty minutes, family sweep, collect what doesn't belong", "Sort it into the right bins — that's the boss level in Japan"],
+    tip: "Japan is clean because people quietly do exactly this. Now you're one of them." },
 ];
 
-const HIDDEN_IDS = CHALLENGES.filter(c => c.hidden).map(c => c.id);
 const TOTAL = CHALLENGES.length;
 const MAX_POINTS = CHALLENGES.reduce((s, c) => s + c.pts, 0);
 
@@ -595,14 +728,14 @@ const QUOTES = [
    never stored; only raw state is.
    ============================================================ */
 const KEY = "jcp-state-v1";
-function freshState() { return { completed: [], revealed: [], dates: {}, sound: false }; }
+function freshState() { return { completed: [], dates: {}, sound: false }; }
 function loadState() {
   try {
     const s = JSON.parse(localStorage.getItem(KEY));
     if (!s || typeof s !== "object") return freshState();
+    // ponytail: legacy `revealed` field is ignored — no hidden mechanic anymore.
     return {
       completed: Array.isArray(s.completed) ? s.completed : [],
-      revealed:  Array.isArray(s.revealed) ? s.revealed : [],
       dates:     (s.dates && typeof s.dates === "object") ? s.dates : {},
       sound:     !!s.sound,
     };
@@ -612,7 +745,7 @@ function saveState() { try { localStorage.setItem(KEY, JSON.stringify(state)); }
 
 let state = loadState();
 let done = new Set(state.completed);          // completed challenge ids
-let revealed = new Set(state.revealed);       // revealed hidden ids
+let openDetails = new Set();                  // ephemeral: which cards have "How to" expanded
 let activeFilter = "All";
 
 /* Celebration bookkeeping — previous snapshot to detect transitions. */
@@ -625,7 +758,6 @@ const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").match
    ============================================================ */
 const $ = id => document.getElementById(id);
 const todayISO = () => new Date().toLocaleDateString("en-CA"); // YYYY-MM-DD, local
-function isVisible(c) { return !c.hidden || revealed.has(c.id); }
 
 /* Streak: consecutive days (ending today or yesterday) with ≥1 completion. */
 function computeStreak() {
@@ -664,44 +796,47 @@ function stampMarkup(c) {
       <span class="ring"></span>
       <span class="inner">
         <span class="s-ic">${CATS[c.cat].icon}</span>
-        <span class="s-txt">${c.cat === "Hidden" ? "Secret" : c.cat}</span>
+        <span class="s-txt">${c.cat === "Wildcard" ? "Wild" : c.cat}</span>
         <span class="s-date">${label}</span>
       </span>
     </span>`;
 }
 
 function cardMarkup(c) {
-  const locked = c.hidden && !revealed.has(c.id);
   const isDone = done.has(c.id);
   const cls = ["card"];
-  if (isDone) { cls.push("done", "instant"); }
-  if (locked) cls.push("locked");
+  if (isDone) cls.push("done", "instant");
+  const open = openDetails.has(c.id);
+  const panelId = `how-${c.id}`;
+  const steps = (c.steps || []).map(s => `<li>${s}</li>`).join("");
 
-  if (locked) {
-    return `<button class="${cls.join(" ")}" data-id="${c.id}" disabled aria-label="Hidden challenge, locked. Keep completing challenges to reveal it.">
-      <span class="lock-badge" aria-hidden="true">🔒</span>
-      <div class="card-top"><span class="cat-pill"><span class="em">🎌</span><span class="label">Hidden</span></span>
-        <span class="diff Hard">???</span></div>
-      <h3>Mystery Challenge</h3>
-      <p>A hidden challenge waits here. Keep exploring to reveal it.</p>
-      <div class="card-foot"><span class="pts">?? <span class="u">pts</span></span><span class="tap-hint">Locked</span></div>
-    </button>`;
-  }
-
-  return `<button class="${cls.join(" ")}" data-id="${c.id}" role="button" aria-pressed="${isDone}"
-      aria-label="${c.title}. ${c.diff}, ${c.pts} points. ${isDone ? "Completed — tap to remove stamp." : "Tap to stamp complete."}">
+  return `<article class="${cls.join(" ")}" data-id="${c.id}">
     ${stampMarkup(c)}
-    <div class="card-top">
-      <span class="cat-pill"><span class="em">${CATS[c.cat].icon}</span><span class="label">${CATS[c.cat].label}</span></span>
-      <span class="diff ${c.diff}">${c.diff}</span>
+    <button class="stampzone" role="button" aria-pressed="${isDone}"
+      aria-label="${c.title}. ${c.diff}, ${c.pts} points. ${isDone ? "Completed — activate to remove stamp." : "Activate to stamp complete."}">
+      <div class="card-top">
+        <span class="cat-pill"><span class="em">${CATS[c.cat].icon}</span><span class="label">${CATS[c.cat].label}</span></span>
+        <span class="diff ${c.diff}">${c.diff}</span>
+      </div>
+      <h3>${c.title}</h3>
+      <p>${c.desc}</p>
+      <div class="card-foot">
+        <span class="pts">${c.pts} <span class="u">pts</span></span>
+        <span class="tap-hint">${isDone ? "Stamped ✓" : "Tap to stamp"}</span>
+      </div>
+    </button>
+    <button class="how-btn" aria-expanded="${open}" aria-controls="${panelId}">
+      <span>How to do this</span><span class="chev" aria-hidden="true">›</span>
+    </button>
+    <div class="how-panel ${open ? "open" : ""}" id="${panelId}">
+      <div class="how-clip">
+        <div class="how-body">
+          <ol class="how-steps">${steps}</ol>
+          <div class="how-tip"><span class="lbl">Pro tip</span> ${c.tip || ""}</div>
+        </div>
+      </div>
     </div>
-    <h3>${c.title}</h3>
-    <p>${c.desc}</p>
-    <div class="card-foot">
-      <span class="pts">${c.pts} <span class="u">pts</span></span>
-      <span class="tap-hint">${isDone ? "Stamped ✓" : "Tap to stamp"}</span>
-    </div>
-  </button>`;
+  </article>`;
 }
 
 function renderGrid() {
@@ -740,7 +875,7 @@ function renderAchievements() {
   $("achTotal").textContent = ACHIEVEMENTS.length;
 }
 
-/* The full recompute — pure function of {done, revealed, dates}. Called on
+/* The full recompute — pure function of {done, dates}. Called on
    every change so nothing can drift. */
 function renderStats() {
   const pts = pointsOf(done);
@@ -777,11 +912,11 @@ function renderStats() {
 function renderAll() { renderFilters(); renderGrid(); renderAchievements(); renderStats(); }
 
 /* ============================================================
-   INTERACTION — toggle, reveal, celebrate
+   INTERACTION — toggle + celebrate
    ============================================================ */
 function toggle(id) {
   const c = CHALLENGES.find(x => x.id === id);
-  if (!c || (c.hidden && !revealed.has(id))) return;
+  if (!c) return;
 
   const wasDone = done.has(id);
   if (wasDone) {
@@ -806,9 +941,6 @@ function toggle(id) {
     burst();
     chime();
 
-    // Roll to reveal a hidden challenge (only when completing a *visible* one).
-    if (!c.hidden) maybeRevealHidden();
-
     // Celebrations (rank-up, achievements, finale) computed from fresh state.
     celebrate();
 
@@ -820,19 +952,15 @@ function toggle(id) {
   }
 }
 
-function maybeRevealHidden() {
-  const stillLocked = HIDDEN_IDS.filter(h => !revealed.has(h));
-  if (stillLocked.length === 0) return;
-  if (Math.random() >= 0.35) return;
-  const pick = stillLocked[Math.floor(Math.random() * stillLocked.length)];
-  revealed.add(pick);
-  state.revealed = [...revealed];
-  saveState();
-  renderGrid();
-  const el = document.querySelector(`.card[data-id="${pick}"]`);
-  const c = CHALLENGES.find(x => x.id === pick);
-  if (el) { el.classList.add("reveal-anim"); el.addEventListener("animationend", () => el.classList.remove("reveal-anim"), { once: true }); }
-  toast("🎌", "Hidden challenge revealed!", c ? c.title : "");
+/* Expand/collapse a card's "How to" panel — never touches completion. */
+function toggleDetails(btn) {
+  const card = btn.closest(".card[data-id]");
+  if (!card) return;
+  const id = card.dataset.id;
+  const panel = document.getElementById(btn.getAttribute("aria-controls"));
+  const open = panel.classList.toggle("open");
+  btn.setAttribute("aria-expanded", String(open));
+  if (open) openDetails.add(id); else openDetails.delete(id);
 }
 
 function celebrate() {
@@ -949,8 +1077,8 @@ function showFinale() {
    RANDOM CHALLENGE (🎲)
    ============================================================ */
 function randomChallenge() {
-  const pool = CHALLENGES.filter(c => isVisible(c) && !done.has(c.id));
-  if (pool.length === 0) { toast("🎉", "All done!", "Every unlocked challenge is stamped."); return; }
+  const pool = CHALLENGES.filter(c => !done.has(c.id));
+  if (pool.length === 0) { toast("🎉", "All done!", "Every challenge is stamped."); return; }
   const pick = pool[Math.floor(Math.random() * pool.length)];
   if (activeFilter !== "All" && pick.cat !== activeFilter) { activeFilter = "All"; renderAll(); }
   const el = document.querySelector(`.card[data-id="${pick.id}"]`);
@@ -958,7 +1086,8 @@ function randomChallenge() {
     el.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "center" });
     el.classList.remove("highlight"); void el.offsetWidth; el.classList.add("highlight");
     el.addEventListener("animationend", () => el.classList.remove("highlight"), { once: true });
-    setTimeout(() => { try { el.focus({ preventScroll: true }); } catch {} }, reduceMotion ? 0 : 500);
+    const zone = el.querySelector(".stampzone");
+    setTimeout(() => { try { (zone || el).focus({ preventScroll: true }); } catch {} }, reduceMotion ? 0 : 500);
   }
 }
 
@@ -975,8 +1104,12 @@ function setQuote() {
    WIRING
    ============================================================ */
 $("grid").addEventListener("click", e => {
-  const card = e.target.closest(".card[data-id]");
-  if (card && !card.disabled) toggle(card.dataset.id);
+  const how = e.target.closest(".how-btn");
+  if (how) { toggleDetails(how); return; }          // details toggle never stamps
+  const zone = e.target.closest(".stampzone");
+  if (!zone) return;
+  const card = zone.closest(".card[data-id]");
+  if (card) toggle(card.dataset.id);
 });
 $("filters").addEventListener("click", e => {
   const chip = e.target.closest(".chip[data-cat]");
@@ -1013,3 +1146,5 @@ document.addEventListener("keydown", e => { if (e.key === "Escape") $("finale").
   renderAll();
 })();
 </script>
+</body>
+</html>
